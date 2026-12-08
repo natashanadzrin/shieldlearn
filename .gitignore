@@ -1,0 +1,5 @@
+config.php
+storage/logs/*
+storage/sessions/*
+storage/videos/*
+!storage/**/.gitkeep

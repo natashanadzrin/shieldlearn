@@ -1,0 +1,7 @@
+# Larger uploads for training videos, on the Platform Administrator's pages only.
+# Keep in step with MAX_VIDEO_BYTES in includes/training.php.
+<IfModule mod_php.c>
+  php_value upload_max_filesize 100M
+  php_value post_max_size 102M
+  php_value max_input_time 600
+</IfModule>
