@@ -34,7 +34,16 @@ function db(): PDO
 function query(string $sql, array $params = []): PDOStatement
 {
     $statement = db()->prepare($sql);
-    $statement->execute($params);
+    // Each value is sent with its type: whole numbers as integers (needed for LIMIT ?),
+    // null as NULL, everything else as text.
+    foreach (array_values($params) as $i => $value) {
+        $statement->bindValue($i + 1, $value, match (true) {
+            is_int($value)  => PDO::PARAM_INT,
+            $value === null => PDO::PARAM_NULL,
+            default         => PDO::PARAM_STR,
+        });
+    }
+    $statement->execute();
     return $statement;
 }
 

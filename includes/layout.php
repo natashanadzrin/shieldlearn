@@ -19,6 +19,13 @@ function icon(string $name): string
         'lock'     => '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
         'calendar' => '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18M8 2v4M16 2v4"/>',
         'back'     => '<path d="M19 12H5M12 19l-7-7 7-7"/>',
+        'home'     => '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+        'chart'    => '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+        'alert'    => '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/>',
+        'key'      => '<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8M17 6l3 3M14.5 8.5l2.5 2.5"/>',
+        'list'     => '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
+        'search'   => '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+        'print'    => '<path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" rx="1"/>',
     ];
     return '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" '
         . 'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $paths[$name] . '</svg>';
@@ -33,14 +40,22 @@ function menu_items(string $role): array
 {
     return match ($role) {
         ROLE_PLATFORM_ADMIN => [
+            ['dashboard', 'Dashboard', 'home', 'platform/dashboard.php'],
             ['tenants', 'SMEs', 'building', 'platform/tenants.php'],
             ['modules', 'Training modules', 'play', 'platform/modules.php'],
+            ['audit', 'Audit log', 'list', 'platform/audit.php'],
         ],
         ROLE_SME_ADMIN      => [
+            ['dashboard', 'Dashboard', 'home', 'admin/dashboard.php'],
             ['employees', 'Employees', 'users', 'admin/employees.php'],
             ['training', 'Assign training', 'play', 'admin/training.php'],
+            ['reports', 'Reports', 'chart', 'admin/reports.php'],
+            ['audit', 'Audit log', 'list', 'admin/audit.php'],
         ],
-        ROLE_EMPLOYEE       => [['learning', 'My learning', 'book', 'employee/dashboard.php']],
+        ROLE_EMPLOYEE       => [
+            ['learning', 'My learning', 'book', 'employee/dashboard.php'],
+            ['progress', 'My progress', 'chart', 'employee/progress.php'],
+        ],
     };
 }
 
@@ -82,6 +97,7 @@ function page_start(string $title, string $active, string $subtitle = '', array 
     <div class="sidebar-user">
         <p class="user-name"><?= e($user['full_name']) ?></p>
         <p class="user-role"><?= e(role_label($user['role'])) ?></p>
+        <a class="nav-link<?= $active === 'password' ? ' is-active' : '' ?>" href="<?= e(url('password.php')) ?>"<?= $active === 'password' ? ' aria-current="page"' : '' ?>><?= icon('key') ?>Change password</a>
         <form method="post" action="<?= e(url('logout.php')) ?>">
             <?= csrf_field() ?>
             <button class="nav-link" type="submit"><?= icon('logout') ?>Log out</button>
@@ -153,9 +169,12 @@ function flash_messages(): void
 function status_badge(string $status): string
 {
     $class = match ($status) {
-        'active', 'passed', 'completed', 'ready' => 'badge-success',
-        'suspended', 'failed', 'overdue'         => 'badge-danger',
-        'in progress', 'needs questions'         => 'badge-warning',
+        'active', 'passed', 'completed', 'ready',
+        'on track'                               => 'badge-success',
+        'suspended', 'failed', 'overdue',
+        'locked'                                 => 'badge-danger',
+        'in progress', 'needs questions',
+        'needs training'                         => 'badge-warning',
         default                                  => 'badge-neutral',
     };
     return '<span class="badge ' . $class . '">' . e(ucfirst($status)) . '</span>';

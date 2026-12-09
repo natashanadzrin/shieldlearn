@@ -23,6 +23,7 @@ require __DIR__ . '/csrf.php';
 require __DIR__ . '/auth.php';
 require __DIR__ . '/layout.php';
 require __DIR__ . '/training.php';
+require __DIR__ . '/reports.php';
 
 send_security_headers();
 start_secure_session();

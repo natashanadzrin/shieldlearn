@@ -1,0 +1,234 @@
+SHIELDLEARN SECURITY NOTES
+Where each security requirement is built, and how it was tested.
+For Chapters 5 and 6 and the viva. This folder is blocked from the browser.
+
+------------------------------------------------------------------------------
+1. AUTHENTICATION AND SESSIONS
+------------------------------------------------------------------------------
+Password storage
+  bcrypt, cost 12: hash_password() in includes/helpers.php. Checked with
+  password_verify() in attempt_login() (includes/auth.php).
+
+Password rules (one function, used everywhere a password is set)
+  validate_password() in includes/helpers.php:
+  - at least 8 characters, with letters and numbers
+  - at most 72 bytes (bcrypt ignores the rest)
+  - not on a list of common passwords (COMMON_PASSWORDS), e.g. Password123
+  Used by: tenant_create.php, employee_create.php, employee_view.php (reset)
+  and password.php (change own password).
+
+Account lockout
+  5 wrong passwords lock the account for 15 minutes: attempt_login().
+  - SELECT ... FOR UPDATE locks the user's row, so parallel guesses cannot slip
+    past the counter.
+  - One message for every failure ("Invalid email or password"). An unknown
+    email still runs a bcrypt check (DUMMY_HASH), so the reply takes the same
+    time and does not reveal which emails exist.
+  - An SME Administrator can unlock an employee early (employee_view.php,
+    audit action user_unlocked). Resetting the password also unlocks.
+
+Login limit per IP address (password spraying)
+  attempt_login(): 30 failed logins from one IP address within 15 minutes
+  blocks further logins from that address, even with a correct password. This
+  stops one common password being tried against many emails, which the
+  per-account lockout alone would not catch. The count is read from the audit
+  log (index idx_audit_ip_time), so no new table was needed.
+  Audit action: login_throttled.
+
+Sessions (includes/session.php)
+  - Cookie: HttpOnly, SameSite=Strict, Secure when on HTTPS, path /shieldlearn/.
+  - use_strict_mode: session ids the server did not create are refused.
+  - Ids only from the cookie, never from the URL.
+  - Own folder (storage/sessions), closed to the browser.
+  - session_regenerate_id(true) at login (session fixation) and after a
+    password change.
+  - 30-minute idle timeout: require_login() (audit action session_timeout).
+  - Logout is a POST with a CSRF token. destroy_session() clears the data,
+    the cookie and the server file.
+
+Checked on every request (require_login() in includes/auth.php)
+  The account is read again on every click. If it was disabled, its role
+  changed, its SME was suspended, or its password changed, the session ends at
+  once. The password check compares a fingerprint of the password hash kept in
+  the session (password_mark()).
+
+Change my password (password.php)
+  - Asks for the current password, checked by check_current_password(). A wrong
+    current password counts towards the same 5-try lockout, so an unattended
+    logged-in computer cannot be used to guess it. The 5th wrong try locks the
+    account and logs out.
+  - Same password rules. The new password must differ from the current one.
+  - After the change: new session id, new CSRF token, and every other device
+    is logged out (the password fingerprint no longer matches).
+  - Audit actions: password_changed, password_change_failed.
+
+------------------------------------------------------------------------------
+2. AUTHORISATION AND TENANT SEPARATION
+------------------------------------------------------------------------------
+Role guard on every page
+  require_role([...]) is the first line after bootstrap on every page in
+  platform/, admin/ and employee/. A wrong role gets 403 plus an audit entry
+  (access_denied). Only login.php, logout.php and error.php are public.
+
+The tenant always comes from the session
+  current_tenant_id() reads $_SESSION['tenant_id'], which is set at login and
+  never from GET or POST. Every SME query has "WHERE tenant_id = ?" or joins
+  through user.tenant_id (progress and attempt have no tenant column).
+  Examples: includes/reports.php, admin/employees.php, admin/audit.php.
+
+IDOR (changing an id in the URL)
+  - require_own_employee(): the employee must be in the session's tenant.
+  - require_assigned_module(): the module must be assigned to the logged-in
+    employee.
+  - employee/result.php: the attempt must be the logged-in employee's.
+  - admin/assign.php: every posted employee id must be an active employee of
+    the session's tenant.
+  Anything else gets 403 plus an audit entry. An id that does not exist gets
+  the same 403, so ids cannot be probed.
+
+Database backup for separation
+  assignment has a composite foreign key (tenant_id, user_id) to user, so an
+  assignment can never point at an employee of another tenant, even through a
+  bug.
+
+Platform Administrator and personal data
+  The Platform dashboard shows totals per SME and per module only, never
+  employee names or scores. The platform audit log does show accounts, because
+  the Platform Administrator is responsible for the whole system.
+
+------------------------------------------------------------------------------
+3. INPUT AND OUTPUT
+------------------------------------------------------------------------------
+SQL injection
+  Every query runs through query() in includes/db.php: a real prepared
+  statement (ATTR_EMULATE_PREPARES off), with the values sent separately and
+  bound with their type. No user input is ever joined into SQL text. Optional
+  filters (audit log, employee search) use one fixed SQL text, where an unused
+  filter is sent as NULL and switches its own line off. LIKE wildcards in
+  searches are escaped.
+
+Validation on the server
+  Every form is checked in PHP: lengths, email format, dates, and fixed lists
+  (roles, statuses, topics, answer letters A to D, audit filters). Browser
+  checks are only for convenience.
+  Strict sql_mode is switched on for every connection, and CHECK constraints in
+  schema.sql enforce the value lists in the database too.
+
+XSS
+  All output goes through e() (htmlspecialchars, ENT_QUOTES, UTF-8). The CSP
+  also blocks inline scripts, so injected script would not run even if one
+  output were missed. JavaScript uses textContent, never innerHTML.
+
+CSRF
+  Every POST form carries a random 32-byte token (includes/csrf.php). The token
+  is checked for EVERY POST in bootstrap.php with hash_equals(), so no page can
+  forget it. A request without it gets 403 and an audit entry (csrf_blocked).
+  SameSite=Strict cookies are a second layer.
+
+------------------------------------------------------------------------------
+4. QUIZZES
+------------------------------------------------------------------------------
+  - correct_option is never sent to the browser (employee/quiz.php selects the
+    questions without it).
+  - Marking happens on the server: mark_quiz() in includes/training.php. Any
+    score sent by the browser is ignored.
+  - The questions drawn and the answer order are kept in the session, so
+    reloading cannot fish for easier questions. Draws use PHP's cryptographically
+    secure Random\Randomizer.
+  - A double click cannot pass twice: the progress row is locked with
+    FOR UPDATE.
+
+------------------------------------------------------------------------------
+5. FILE UPLOADS AND VIDEO STREAMING
+------------------------------------------------------------------------------
+  - Platform Administrator only (platform/module_form.php).
+  - MP4 or WebM only, checked by content with finfo, not by file name or the
+    browser's claimed type. Limit 100 MB.
+  - Stored under a random 32-character name in storage/videos, which Apache
+    refuses to serve (storage/.htaccess).
+  - Streamed only by video.php, which checks the login and, for an employee,
+    that the module is assigned, on every request (including each part of the
+    video while it plays).
+
+------------------------------------------------------------------------------
+6. HEADERS, ERRORS AND SERVER SETTINGS
+------------------------------------------------------------------------------
+Headers on every PHP page (includes/headers.php)
+  Content-Security-Policy  only this site; no inline scripts or styles;
+                           frame-ancestors 'none'; form-action 'self'
+  X-Frame-Options          DENY (clickjacking)
+  X-Content-Type-Options   nosniff
+  Referrer-Policy          strict-origin-when-cross-origin
+  Cache-Control            no-store: pages with personal data are not cached,
+                           so the Back button after logout shows nothing
+  Permissions-Policy       camera, microphone, location and others off
+  Cross-Origin-Opener-Policy / Cross-Origin-Resource-Policy  same-origin
+  Strict-Transport-Security  only when served over HTTPS
+  X-Powered-By is removed. Static files get the main headers from .htaccess.
+
+Errors (includes/errors.php)
+  display_errors off; errors are logged to storage/logs/app.log. Visitors see
+  a friendly page without stack traces or SQL. Arguments are left out of
+  logged stack traces, so passwords never reach the log.
+
+Blocked from the browser
+  includes/, database/ (SQL files and the sample videos), docs/ and storage/
+  have "Require all denied". config.php, *.sql, *.txt, *.md, *.log and dot
+  files are denied in .htaccess. Hidden folders (.git, .github) answer 404.
+  No directory listings.
+
+Setup
+  There is no install.php: the database is created by importing schema.sql in
+  phpMyAdmin. Database credentials are only in config.php, which is in
+  .gitignore; config.sample.php is the shareable copy.
+
+For a real deployment (outside XAMPP)
+  - Serve over HTTPS. The Secure cookie flag and HSTS then switch on
+    automatically.
+  - In httpd.conf, set ServerTokens Prod and ServerSignature Off, and in
+    php.ini, expose_php = Off. These cannot be set from .htaccess.
+  - Use a database account with only SELECT, INSERT, UPDATE and DELETE on the
+    shieldlearn database, not root.
+
+------------------------------------------------------------------------------
+7. AUDIT LOG
+------------------------------------------------------------------------------
+One helper, audit($action, $detail) in includes/audit.php. It records the user,
+tenant, action, detail and IP address (REMOTE_ADDR only; X-Forwarded-For can be
+faked). The time is set by the database.
+
+What is recorded
+  Logins: login_success, login_failed, login_blocked, login_refused,
+  login_throttled, account_locked, logout, session_timeout.
+  Account changes: user_created, user_disabled, user_enabled, user_unlocked,
+  password_reset, password_changed, password_change_failed.
+  Tenant changes: tenant_created, tenant_suspended, tenant_activated.
+  Content: module_uploaded, module_updated, question_added, question_updated,
+  question_deleted.
+  Assignments: module_assigned.
+  Attacks: access_denied, csrf_blocked.
+
+Who can read it
+  - SME Administrator: admin/audit.php, own tenant only. The tenant comes from
+    the session and is always applied; a tenant value in the URL is ignored.
+  - Platform Administrator: platform/audit.php, the whole platform, with a
+    filter by SME or platform actions only.
+  Both pages have search, filters by action (including "Security alerts only")
+  and by date, and pages of 50 entries. Nothing in the app can change or
+  delete an entry.
+
+------------------------------------------------------------------------------
+8. HOW IT WAS TESTED
+------------------------------------------------------------------------------
+Automated test scripts ran against a throwaway copy of the site and database
+(never the real one):
+  Stage 1  153 checks   login, lockout, sessions, CSRF, SQL injection, XSS,
+                        tenant management, role matrix
+  Stage 2  265 checks   employees, uploads (fake MP4, PHP renamed to .mp4),
+                        video access, assignment, quizzes, marking, IDOR
+  Stage 3   92 checks   dashboard and report figures against SQL, tenant
+                        separation, privacy, empty states
+  Stage 4  112 checks   change password, lockout via the change form, IP
+                        limit, audit log viewer and filters, unlock, headers,
+                        blocked folders
+The pages were also checked in a headless browser at desktop and phone sizes.

@@ -90,6 +90,11 @@ document.querySelectorAll('form[data-submit-once]').forEach((form) => {
   });
 });
 
+// ---- Print buttons (reports) ----
+document.querySelectorAll('[data-print]').forEach((button) => {
+  button.addEventListener('click', () => window.print());
+});
+
 // Coming back with the Back button: make the buttons usable again.
 window.addEventListener('pageshow', (event) => {
   if (event.persisted) {

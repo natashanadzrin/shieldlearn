@@ -90,8 +90,22 @@ function validate_password(#[SensitiveParameter] string $value): ?string
     if (strlen($value) > 72 || str_contains($value, "\0")) { // bcrypt ignores anything after 72 bytes
         return 'Use 72 characters or fewer.';
     }
+    if (in_array(mb_strtolower($value), COMMON_PASSWORDS, true)) {
+        return 'This password is too common and easy to guess. Choose another.';
+    }
     return null;
 }
+
+// SECURITY: passwords that meet the rules but are among the first an attacker tries.
+const COMMON_PASSWORDS = [
+    'password1', 'password12', 'password123', 'password1234', 'passw0rd', 'p@ssw0rd', 'p@ssword1',
+    'password2024', 'password2025', 'password2026', 'qwerty123', 'qwerty1234', 'qwertyuiop1',
+    'abc12345', 'abcd1234', 'a1b2c3d4', '1q2w3e4r', '1qaz2wsx', 'zaq12wsx', '12345678a',
+    'abc123456', 'welcome1', 'welcome123', 'admin123', 'admin1234', 'administrator1', 'letmein1',
+    'iloveyou1', 'sunshine1', 'football1', 'monkey123', 'dragon123', 'baseball1', 'superman1',
+    'trustno1', 'changeme1', 'changeme123', 'default1', 'test1234', 'user1234', 'computer1',
+    'malaysia1', 'malaysia123', 'shieldlearn1', 'shieldlearn123', 'company123', 'summer2026',
+];
 
 /** SECURITY: bcrypt is slow on purpose, so stolen hashes are very hard to crack. */
 function hash_password(#[SensitiveParameter] string $value): string
@@ -116,4 +130,9 @@ function take_flashes(): array
 function format_date(string $datetime): string
 {
     return date('j M Y', strtotime($datetime));
+}
+
+function format_date_time(string $datetime): string
+{
+    return date('j M Y, g:i a', strtotime($datetime));
 }

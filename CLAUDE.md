@@ -184,7 +184,7 @@ Aim for a clean, modern SaaS dashboard look, calm and professional, not a templa
 - **Pages to make look great:**
   - **Login:** centred card, ShieldLearn logo/name, short tagline about cybersecurity awareness.
   - **Employee dashboard:** "Continue learning" cards per assigned module with a progress bar, due date and status.
-  - **Video page:** large player, module description, "Take quiz" button that unlocks after the video is watched.
+  - **Video page:** large player, module description, "Take quiz" button that is always available (watching is optional, but the video is recorded as watched when played through to the end).
   - **Quiz page:** one clean question card at a time or a tidy list, a clear result screen with score and pass/fail.
   - **SME Admin dashboard:** stat cards (employees, completion rate, average score), table of employee progress, bar chart of average score per topic.
   - **Platform Admin dashboard:** tenants, total users, modules, overall completion.
@@ -204,7 +204,7 @@ Build in the same four stages as my Chapter 3:
 For each stage:
 - Briefly tell me your plan before writing code.
 - Keep the folder structure clear (`includes/`, `platform/`, `admin/`, `employee/`, `assets/`, `storage/videos/`).
-- Update `schema.sql` and add seed data: 1 Platform Admin, 2 SMEs, each with 1 SME Admin and 3 employees, and 5 modules with a 5-question quiz each. List the test logins in `README.txt`.
+- Update `schema.sql` and add seed data: 1 Platform Admin, 2 SMEs, each with 1 SME Admin and 3 employees, and 5 modules, each with a 20-question quiz bank that draws 10 questions per attempt. List the test logins in `README.txt`.
 - At the end, give me a **test checklist** of normal cases plus security cases: SQL injection attempt, XSS attempt, CSRF without token, accessing another tenant's record by changing the ID in the URL, an employee opening an admin page, a direct video URL without login, and the 6th wrong password.
 - Explain the important security parts in simple comments, because I need to explain them in my viva and in Chapters 5 and 6.
 - **Stop after each stage and wait for me to test before continuing.**

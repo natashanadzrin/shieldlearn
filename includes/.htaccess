@@ -1,2 +1,3 @@
-# Nothing in this folder may be opened directly from a browser.
+# Shared PHP code. It is only ever loaded by the pages, never opened directly.
+# Nothing in this folder may be opened from a browser.
 Require all denied

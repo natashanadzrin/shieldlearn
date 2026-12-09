@@ -174,6 +174,7 @@ CREATE TABLE audit_log (
   PRIMARY KEY (log_id),
   KEY idx_audit_tenant_time (tenant_id, created_at),
   KEY idx_audit_user (user_id),
+  KEY idx_audit_ip_time (ip_address, created_at),   -- failed logins per IP (login throttle)
   CONSTRAINT fk_audit_tenant FOREIGN KEY (tenant_id) REFERENCES tenant (tenant_id),
   CONSTRAINT fk_audit_user   FOREIGN KEY (user_id)   REFERENCES `user` (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

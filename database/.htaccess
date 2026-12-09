@@ -1,2 +1,3 @@
-# Nothing in this folder may be opened directly from a browser.
+# SQL files and the original sample videos. Videos are only sent by video.php.
+# Nothing in this folder may be opened from a browser.
 Require all denied

@@ -25,6 +25,20 @@ if (is_post()) {
         redirect($self);
     }
 
+    if ($action === 'unlock') {
+        // Ends a lockout early (after 5 wrong passwords) without changing the password.
+        $changed = query(
+            "UPDATE `user` SET failed_attempts = 0, locked_until = NULL
+             WHERE user_id = ? AND tenant_id = ? AND role = 'employee' AND locked_until > NOW()",
+            [$employee['user_id'], current_tenant_id()]
+        )->rowCount();
+        if ($changed) {
+            audit('user_unlocked', "Employee: {$employee['email']}");
+            flash('success', $employee['full_name'] . ' can log in again.');
+        }
+        redirect($self);
+    }
+
     if ($action === 'reset_password') {
         $password = post_string('password', trim: false);
         $errors = array_filter(['password' => validate_password($password)]);
@@ -47,16 +61,39 @@ if (is_post()) {
 }
 
 $isActive = $employee['status'] === 'active';
+$lastLogin = query(
+    "SELECT MAX(created_at) FROM audit_log WHERE user_id = ? AND tenant_id = ? AND action = 'login_success'",
+    [$employee['user_id'], current_tenant_id()]
+)->fetchColumn();
+// Module 6: this employee's progress. require_own_employee() above has already checked
+// that they belong to this tenant; the queries check the tenant again.
+$modules  = employee_modules($employee['user_id']);
+$attempts = employee_attempts($employee['user_id']);
 page_start($employee['full_name'], 'employees');
 ?>
 <a class="back-link" href="<?= e(url('admin/employees.php')) ?>"><?= icon('back') ?>All employees</a>
 <div class="stack">
     <section class="card">
-        <div class="card-header"><h2>Account</h2><?= status_badge($employee['status']) ?></div>
+        <div class="card-header">
+            <h2>Account</h2>
+            <span><?= status_badge($employee['status']) ?><?= $employee['locked_until'] !== null ? ' ' . status_badge('locked') : '' ?></span>
+        </div>
+        <?php if ($employee['locked_until'] !== null): ?>
+            <div class="notice notice-warning">
+                <?= icon('lock') ?>
+                <p>Locked after too many wrong passwords, until <?= e(date('g:i a', strtotime($employee['locked_until']))) ?>.</p>
+                <form method="post" action="<?= e(url($self)) ?>">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="action" value="unlock">
+                    <button class="btn btn-small btn-secondary" type="submit">Unlock account</button>
+                </form>
+            </div>
+        <?php endif; ?>
         <dl class="details">
             <div><dt>Full name</dt><dd><?= e($employee['full_name']) ?></dd></div>
             <div><dt>Email</dt><dd><?= e($employee['email']) ?></dd></div>
             <div><dt>Added</dt><dd><?= e(format_date($employee['created_at'])) ?></dd></div>
+            <div><dt>Last login</dt><dd><?= $lastLogin ? e(format_date_time($lastLogin)) : 'Never' ?></dd></div>
         </dl>
         <form class="form-actions" method="post" action="<?= e(url($self)) ?>"
             data-confirm-title="<?= $isActive ? 'Disable' : 'Enable' ?> <?= e($employee['full_name']) ?>?"
@@ -70,6 +107,27 @@ page_start($employee['full_name'], 'employees');
             <button class="btn <?= $isActive ? 'btn-danger-outline' : 'btn-secondary' ?>" type="submit"><?= $isActive ? 'Disable account' : 'Enable account' ?></button>
         </form>
     </section>
+
+    <section class="card">
+        <div class="card-header">
+            <h2>Training progress</h2>
+            <?php if ($isActive): ?><a class="btn btn-secondary" href="<?= e(url('admin/training.php')) ?>"><?= icon('play') ?>Assign training</a><?php endif; ?>
+        </div>
+        <?php if (!$modules): ?>
+            <div class="empty">
+                <?= icon('book') ?>
+                <h3>No modules assigned yet</h3>
+                <p>Assign a training module to follow this employee's progress.</p>
+            </div>
+        <?php else: module_progress_table($modules); endif; ?>
+    </section>
+
+    <?php if ($attempts): ?>
+        <section class="card">
+            <div class="card-header"><h2>Quiz attempts</h2></div>
+            <?php attempts_table($attempts, false); ?>
+        </section>
+    <?php endif; ?>
 
     <form class="card" method="post" action="<?= e(url($self)) ?>">
         <div class="card-header"><h2>Reset password</h2></div>

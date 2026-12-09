@@ -8,12 +8,16 @@ const ROLE_EMPLOYEE       = 'employee';
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_MINUTES     = 15;
+// Failed logins allowed from one IP address within LOCKOUT_MINUTES, across ALL accounts.
+// Stops someone trying one common password against many emails (password spraying),
+// which the per-account lockout alone would not catch.
+const MAX_FAILED_PER_IP   = 30;
 
 // A valid bcrypt hash of a random password nobody knows. See attempt_login().
 const DUMMY_HASH = '$2y$12$wWJLu6YQ3teTfqlBinRzP.cphtvroTcqh0iX.U8RLvKMTtLIyMlJa';
 
 /**
- * Try to log in. Returns 'ok', 'invalid', 'disabled' or 'suspended'.
+ * Try to log in. Returns 'ok', 'invalid', 'disabled', 'suspended' or 'throttled'.
  *
  * SECURITY: an unknown email, a wrong password and a locked account all return
  * 'invalid', so the login page never reveals whether an email is registered.
@@ -21,6 +25,21 @@ const DUMMY_HASH = '$2y$12$wWJLu6YQ3teTfqlBinRzP.cphtvroTcqh0iX.U8RLvKMTtLIyMlJa
  */
 function attempt_login(string $email, #[SensitiveParameter] string $password): string
 {
+    // SECURITY (password spraying): too many failures from this IP address recently, so
+    // every login from it is refused for a while, even with a correct password. The count
+    // comes from the audit log, so no extra table is needed.
+    $recentFailures = query(
+        "SELECT COUNT(*) FROM audit_log
+         WHERE ip_address = ? AND action IN ('login_failed', 'login_blocked', 'login_throttled')
+           AND created_at > NOW() - INTERVAL ? MINUTE",
+        [$_SERVER['REMOTE_ADDR'] ?? '', LOCKOUT_MINUTES]
+    )->fetchColumn();
+    if ($recentFailures >= MAX_FAILED_PER_IP) {
+        password_verify($password, DUMMY_HASH); // same timing as a real check
+        audit('login_throttled', "Too many failed logins from this address: $email", null, null);
+        return 'throttled';
+    }
+
     $pdo = db();
 
     // FOR UPDATE locks this user's row until commit. Without it, an attacker could send
@@ -173,6 +192,54 @@ function require_login(): array
     return $currentUser = $user;
 }
 
+/**
+ * Check the logged-in user's current password before they may change it.
+ *
+ * SECURITY: a wrong password counts towards the same lockout as the login page, so
+ * someone at an unattended, logged-in computer cannot use this form to guess the
+ * password. At the 5th wrong try the account is locked and the session ends.
+ */
+function check_current_password(#[SensitiveParameter] string $password): bool
+{
+    $user = current_user();
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $row = query(
+            'SELECT password_hash, failed_attempts,
+                    (locked_until IS NOT NULL AND locked_until <= NOW()) AS lock_expired
+             FROM `user` WHERE user_id = ? FOR UPDATE',
+            [$user['user_id']]
+        )->fetch();
+        if (password_verify($password, $row['password_hash'])) {
+            $pdo->commit();
+            return true;
+        }
+        $failed = ($row['lock_expired'] ? 0 : $row['failed_attempts']) + 1;
+        $lockNow = $failed >= MAX_FAILED_ATTEMPTS;
+        query(
+            'UPDATE `user` SET failed_attempts = ?,
+                    locked_until = IF(?, DATE_ADD(NOW(), INTERVAL ? MINUTE), locked_until)
+             WHERE user_id = ?',
+            [$failed, (int) $lockNow, LOCKOUT_MINUTES, $user['user_id']]
+        );
+        $pdo->commit();
+    } catch (Throwable $ex) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $ex;
+    }
+
+    audit('password_change_failed', "Wrong current password (attempt $failed of " . MAX_FAILED_ATTEMPTS . ')');
+    if ($lockNow) {
+        audit('account_locked', "{$user['email']} locked for " . LOCKOUT_MINUTES . ' minutes');
+        destroy_session();
+        redirect('login.php?m=locked');
+    }
+    return false;
+}
+
 /** Put this at the top of every protected page: require_role([ROLE_SME_ADMIN]); */
 function require_role(array $roles): array
 {
@@ -200,7 +267,8 @@ function require_own_employee(mixed $id): array
 {
     $employeeId = positive_int($id);
     $employee = $employeeId ? query(
-        "SELECT user_id, full_name, email, status, created_at
+        "SELECT user_id, full_name, email, status, created_at,
+                IF(locked_until > NOW(), locked_until, NULL) AS locked_until
          FROM `user` WHERE user_id = ? AND tenant_id = ? AND role = 'employee'",
         [$employeeId, current_tenant_id()]
     )->fetch() : false;
@@ -215,8 +283,8 @@ function require_own_employee(mixed $id): array
 function home_page(string $role): string
 {
     return match ($role) {
-        ROLE_PLATFORM_ADMIN => 'platform/tenants.php',
-        ROLE_SME_ADMIN      => 'admin/employees.php',
+        ROLE_PLATFORM_ADMIN => 'platform/dashboard.php',
+        ROLE_SME_ADMIN      => 'admin/dashboard.php',
         ROLE_EMPLOYEE       => 'employee/dashboard.php',
     };
 }

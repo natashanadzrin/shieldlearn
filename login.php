@@ -19,6 +19,7 @@ if (is_post()) {
         'disabled'  => 'Your account is disabled. Please contact your administrator.',
         'suspended' => 'Your organisation\'s access is suspended. Please contact ShieldLearn.',
         'invalid'   => 'Invalid email or password.', // same text for every failure, on purpose
+        'throttled' => 'Too many failed logins from your network. Please wait ' . LOCKOUT_MINUTES . ' minutes and try again.',
     };
 }
 
@@ -27,6 +28,7 @@ $notice = match ($_GET['m'] ?? '') {
     'timeout' => 'You were logged out after 30 minutes without activity.',
     'logout'  => 'You have logged out.',
     'ended'   => 'Your session has ended. Please log in again.',
+    'locked'  => 'Your account is locked for ' . LOCKOUT_MINUTES . ' minutes after too many wrong passwords.',
     default   => null,
 };
 

@@ -16,7 +16,8 @@ ErrorDocument 404 /shieldlearn/error.php
 <FilesMatch "^(config.*\.php|\..*|.*\.(sql|md|txt|log|ini|bak))$">
   Require all denied
 </FilesMatch>
-RedirectMatch 404 "/\.git"
+# Hidden folders such as .git and .github: answer as if they did not exist
+RedirectMatch 404 "/\."
 
 AddType font/woff2 .woff2
 
@@ -27,5 +28,7 @@ AddType font/woff2 .woff2
     Header always set X-Frame-Options "DENY"
     Header always set X-Content-Type-Options "nosniff"
     Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Cross-Origin-Resource-Policy "same-origin"
+    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
   </FilesMatch>
 </IfModule>
