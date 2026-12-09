@@ -20,7 +20,7 @@ if (!$attempt) {
 $answers = query(
     'SELECT x.question_text, x.option_a, x.option_b, x.option_c, x.option_d, w.selected_option, w.is_correct
      FROM attempt_answer w JOIN question x ON x.question_id = w.question_id
-     WHERE w.attempt_id = ? ORDER BY x.question_id',
+     WHERE w.attempt_id = ? ORDER BY w.answer_id',
     [$attempt['attempt_id']]
 )->fetchAll();
 $correct = array_sum(array_column($answers, 'is_correct'));

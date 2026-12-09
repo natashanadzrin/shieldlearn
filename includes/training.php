@@ -137,29 +137,41 @@ function webm_seconds(string $path): ?float
 }
 
 // ---- Modules and quizzes ----
+//
+// Each module has one quiz with a BANK of questions. quiz.question_count is how many of
+// them one attempt draws at random, so retakes get a different set.
+
+const MAX_QUESTIONS_PER_ATTEMPT = 50;
 
 /** A module with its quiz, for the Platform Administrator. Shows a 404 page if it does not exist. */
 function require_module(mixed $id): array
 {
     $moduleId = positive_int($id);
     $module = $moduleId ? query(
-        'SELECT m.*, q.quiz_id, q.pass_mark, q.question_count
+        'SELECT m.*, q.quiz_id, q.pass_mark, q.question_count,
+                (SELECT COUNT(*) FROM question x WHERE x.quiz_id = q.quiz_id) AS bank_size
          FROM module m JOIN quiz q ON q.module_id = m.module_id WHERE m.module_id = ?',
         [$moduleId]
     )->fetch() : false;
     return $module ?: show_error_page(404);
 }
 
-/** Once someone has taken a quiz it is locked, so that saved results keep their meaning. */
+/** A quiz can be taken once its bank holds at least as many questions as one attempt draws. */
+function quiz_is_ready(array $module): bool
+{
+    return $module['question_count'] > 0 && $module['bank_size'] >= $module['question_count'];
+}
+
+/** Once someone has taken a quiz its pass mark is locked, so saved results keep their meaning. */
 function quiz_is_locked(int $quizId): bool
 {
     return (bool) query('SELECT 1 FROM attempt WHERE quiz_id = ? LIMIT 1', [$quizId])->fetch();
 }
 
-/** Keep quiz.question_count equal to the number of questions. */
-function update_question_count(int $quizId): void
+/** A question that appears in someone's results cannot be edited or deleted. */
+function question_is_used(int $questionId): bool
 {
-    query('UPDATE quiz SET question_count = (SELECT COUNT(*) FROM question WHERE quiz_id = ?) WHERE quiz_id = ?', [$quizId, $quizId]);
+    return (bool) query('SELECT 1 FROM attempt_answer WHERE question_id = ? LIMIT 1', [$questionId])->fetch();
 }
 
 /** The answer choices of a question: ['A' => 'text', 'B' => 'text', ...]. C and D may be missing. */
@@ -188,6 +200,8 @@ function require_assigned_module(mixed $id): array
     $module = $moduleId ? query(
         'SELECT m.module_id, m.title, m.topic, m.description, m.video_path, m.duration, a.due_date,
                 q.quiz_id, q.title AS quiz_title, q.pass_mark, q.question_count,
+                (SELECT COUNT(*) FROM question x WHERE x.quiz_id = q.quiz_id) AS bank_size,
+                p.progress_id IS NOT NULL    AS started,
                 COALESCE(p.video_watched, 0) AS video_watched,
                 COALESCE(p.quiz_passed, 0)   AS quiz_passed
          FROM assignment a
@@ -204,7 +218,10 @@ function require_assigned_module(mixed $id): array
     return $module;
 }
 
-/** Status and percentage of an assigned module: video watched = 50%, quiz passed = 100%. */
+/**
+ * Status and percentage of an assigned module. Passing the quiz completes the module
+ * (100%). Watching the whole video counts for 50% until then.
+ */
 function learning_status(array $module): array
 {
     if ($module['quiz_passed']) {
@@ -214,12 +231,44 @@ function learning_status(array $module): array
     if ($module['due_date'] !== null && $module['due_date'] < date('Y-m-d')) {
         return ['overdue', $percent];
     }
-    return [$percent ? 'in progress' : 'not started', $percent];
+    return [$module['started'] ? 'in progress' : 'not started', $percent];
 }
 
 /**
- * Mark a quiz and save the attempt. Returns the attempt id, or null if the quiz was
- * already passed.
+ * The questions of this employee's current attempt, as
+ * [question_id => [shown letter => real letter, ...], ...] in the order they are shown.
+ *
+ * The draw is made once and kept in the session until the quiz is submitted, so reloading
+ * the page cannot be used to fish for easier questions. Answer choices are shuffled too
+ * (True/False keeps its order), so "question 3 is B" cannot be passed around.
+ * Randomizer uses a cryptographically secure random generator by default.
+ */
+function quiz_draw(array $module, array $bank): array
+{
+    $quizId = $module['quiz_id'];
+    $draw = $_SESSION['quiz_draw'][$quizId] ?? null;
+    $stillValid = is_array($draw)
+        && count($draw) === $module['question_count']
+        && !array_diff_key($draw, $bank); // every drawn question still exists
+    if ($stillValid) {
+        return $draw;
+    }
+
+    $random = new Random\Randomizer();
+    $draw = [];
+    foreach ($random->shuffleArray($random->pickArrayKeys($bank, $module['question_count'])) as $questionId) {
+        $letters = array_keys(question_options($bank[$questionId]));
+        if (count($letters) > 2) {
+            $letters = $random->shuffleArray($letters);
+        }
+        $draw[$questionId] = array_combine(array_slice(OPTION_LETTERS, 0, count($letters)), $letters);
+    }
+    return $_SESSION['quiz_draw'][$quizId] = $draw;
+}
+
+/**
+ * Mark a quiz and save the attempt. $answers is [question_id => real letter] for exactly
+ * the drawn questions. Returns the attempt id, or null if the quiz was already passed.
  *
  * SECURITY: the browser sends only the chosen letters. The correct answers are read here,
  * on the server, and the score is calculated here, so it cannot be changed by the user.
@@ -231,11 +280,15 @@ function mark_quiz(array $module, array $answers): ?int
     $pdo->beginTransaction();
     try {
         // Lock this employee's progress row, so a double click cannot pass the quiz twice.
-        $progress = query(
-            'SELECT video_watched, quiz_passed FROM progress WHERE user_id = ? AND module_id = ? FOR UPDATE',
+        query(
+            'INSERT INTO progress (user_id, module_id) VALUES (?, ?) ON DUPLICATE KEY UPDATE progress_id = progress_id',
             [$userId, $module['module_id']]
-        )->fetch();
-        if (!$progress || !$progress['video_watched'] || $progress['quiz_passed']) {
+        );
+        $passedBefore = query(
+            'SELECT quiz_passed FROM progress WHERE user_id = ? AND module_id = ? FOR UPDATE',
+            [$userId, $module['module_id']]
+        )->fetchColumn();
+        if ($passedBefore) {
             $pdo->rollBack();
             return null;
         }
@@ -246,10 +299,10 @@ function mark_quiz(array $module, array $answers): ?int
         )->fetchAll(PDO::FETCH_KEY_PAIR);
 
         $correct = 0;
-        foreach ($correctOptions as $questionId => $letter) {
-            $correct += $answers[$questionId] === $letter ? 1 : 0;
+        foreach ($answers as $questionId => $letter) {
+            $correct += $letter === $correctOptions[$questionId] ? 1 : 0;
         }
-        $score  = intdiv($correct * 100, count($correctOptions));
+        $score  = intdiv($correct * 100, count($answers));
         $passed = $score >= $module['pass_mark'];
 
         query(
@@ -258,10 +311,10 @@ function mark_quiz(array $module, array $answers): ?int
         );
         $attemptId = (int) $pdo->lastInsertId();
 
-        foreach ($correctOptions as $questionId => $letter) {
+        foreach ($answers as $questionId => $letter) {
             query(
                 'INSERT INTO attempt_answer (attempt_id, question_id, selected_option, is_correct) VALUES (?, ?, ?, ?)',
-                [$attemptId, $questionId, $answers[$questionId], (int) ($answers[$questionId] === $letter)]
+                [$attemptId, $questionId, $letter, (int) ($letter === $correctOptions[$questionId])]
             );
         }
         if ($passed) {
@@ -271,11 +324,12 @@ function mark_quiz(array $module, array $answers): ?int
             );
         }
         $pdo->commit();
-        return $attemptId;
     } catch (Throwable $ex) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }
         throw $ex;
     }
+    unset($_SESSION['quiz_draw'][$module['quiz_id']]); // the next attempt gets a new draw
+    return $attemptId;
 }

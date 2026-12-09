@@ -5,7 +5,7 @@ require __DIR__ . '/../includes/bootstrap.php';
 require_role([ROLE_SME_ADMIN]);
 
 $module = require_module($_GET['id'] ?? null);
-if ($module['question_count'] === 0) {
+if (!quiz_is_ready($module)) {
     show_error_page(404); // not published yet
 }
 

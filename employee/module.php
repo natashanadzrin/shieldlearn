@@ -1,5 +1,5 @@
 <?php
-// Module 4: the employee watches an assigned video. The quiz unlocks afterwards.
+// Module 4: the employee watches an assigned video and takes its quiz (watching is optional).
 declare(strict_types=1);
 require __DIR__ . '/../includes/bootstrap.php';
 $user = require_role([ROLE_EMPLOYEE]);
@@ -24,8 +24,8 @@ page_start($module['title'], 'learning', topic_label($module['topic']), ['js/pla
 <div class="stack">
     <section class="card">
         <?php if (video_file($module['video_path']) !== null): ?>
-            <video class="player player-large" controls controlsList="nodownload noplaybackrate" disablePictureInPicture preload="metadata"
-                src="<?= e(url('video.php?id=' . $module['module_id'])) ?>" aria-label="Video: <?= e($module['title']) ?>"<?= $watched ? '' : ' data-must-watch' ?>></video>
+            <video class="player player-large" controls controlsList="nodownload" disablePictureInPicture preload="metadata"
+                src="<?= e(url('video.php?id=' . $module['module_id'])) ?>" aria-label="Video: <?= e($module['title']) ?>"<?= $watched ? '' : ' data-track-watch' ?>></video>
         <?php else: ?>
             <p class="notice">This video is not available right now. Please tell your administrator.</p>
         <?php endif; ?>
@@ -43,15 +43,13 @@ page_start($module['title'], 'learning', topic_label($module['topic']), ['js/pla
             <div class="module-next">
                 <?php if ($passed): ?>
                     <p class="passed-note"><?= icon('check') ?>You passed this quiz</p>
-                <?php elseif ($module['question_count'] === 0): ?>
+                <?php elseif (!quiz_is_ready($module)): ?>
                     <p class="muted">The quiz is not ready yet.</p>
-                <?php elseif ($watched): ?>
-                    <a class="btn btn-primary btn-large" href="<?= e(url('employee/quiz.php?id=' . $module['module_id'])) ?>"><?= $attempts ? 'Try the quiz again' : 'Take quiz' ?></a>
-                    <p class="muted"><?= e($module['question_count']) ?> questions, pass mark <?= e($module['pass_mark']) ?>%</p>
                 <?php else: ?>
-                    <button class="btn btn-primary btn-large" type="button" disabled><?= icon('lock') ?>Take quiz</button>
-                    <p class="muted">Watch the whole video to unlock the quiz.</p>
+                    <a class="btn btn-primary btn-large" href="<?= e(url('employee/quiz.php?id=' . $module['module_id'])) ?>"><?= $attempts ? 'Try the quiz again' : 'Take quiz' ?></a>
+                    <p class="muted"><?= e($module['question_count']) ?> questions, pass mark <?= e($module['pass_mark']) ?>%<?= $attempts ? '. You get a new set of questions each time.' : '' ?></p>
                 <?php endif; ?>
+                <p class="watch-status" data-watch-status<?= $watched ? '' : ' hidden' ?>><?= icon('check') ?>Video watched</p>
             </div>
         </div>
     </section>

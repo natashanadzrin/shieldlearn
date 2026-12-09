@@ -5,7 +5,8 @@ require __DIR__ . '/../includes/bootstrap.php';
 require_role([ROLE_PLATFORM_ADMIN]);
 
 $modules = query(
-    'SELECT m.module_id, m.title, m.topic, m.duration, m.created_at, q.pass_mark, q.question_count
+    'SELECT m.module_id, m.title, m.topic, m.duration, m.created_at, q.pass_mark, q.question_count,
+            (SELECT COUNT(*) FROM question x WHERE x.quiz_id = q.quiz_id) AS bank_size
      FROM module m JOIN quiz q ON q.module_id = m.module_id ORDER BY m.title'
 )->fetchAll();
 
@@ -21,7 +22,7 @@ page_start('Training modules', 'modules', $count === 1 ? '1 module' : "$count mo
         <div class="empty">
             <?= icon('play') ?>
             <h3>No modules yet</h3>
-            <p>Upload a short video, then add quiz questions. SMEs can assign it once it has at least one question.</p>
+            <p>Upload a short video, then add questions to its quiz bank. SMEs can assign it once the bank has enough questions for one attempt.</p>
         </div>
     <?php else: ?>
         <div class="table-wrap">
@@ -31,7 +32,8 @@ page_start('Training modules', 'modules', $count === 1 ? '1 module' : "$count mo
                         <th scope="col">Module</th>
                         <th scope="col">Topic</th>
                         <th scope="col" class="num">Length</th>
-                        <th scope="col" class="num">Questions</th>
+                        <th scope="col" class="num">Question bank</th>
+                        <th scope="col" class="num">Per attempt</th>
                         <th scope="col" class="num">Pass mark</th>
                         <th scope="col">Status</th>
                     </tr>
@@ -42,9 +44,10 @@ page_start('Training modules', 'modules', $count === 1 ? '1 module' : "$count mo
                         <td class="strong"><a href="<?= e(url('platform/module_view.php?id=' . $module['module_id'])) ?>"><?= e($module['title']) ?></a></td>
                         <td data-label="Topic"><?= e(topic_label($module['topic'])) ?></td>
                         <td class="num" data-label="Length"><?= e(format_duration($module['duration'])) ?></td>
-                        <td class="num" data-label="Questions"><?= e($module['question_count']) ?></td>
+                        <td class="num" data-label="Question bank"><?= e($module['bank_size']) ?></td>
+                        <td class="num" data-label="Per attempt"><?= e($module['question_count']) ?></td>
                         <td class="num" data-label="Pass mark"><?= e($module['pass_mark']) ?>%</td>
-                        <td data-label="Status" class="nowrap"><?= status_badge($module['question_count'] > 0 ? 'ready' : 'needs questions') ?></td>
+                        <td data-label="Status" class="nowrap"><?= status_badge(quiz_is_ready($module) ? 'ready' : 'needs questions') ?></td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>

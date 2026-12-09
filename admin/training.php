@@ -5,12 +5,14 @@ require __DIR__ . '/../includes/bootstrap.php';
 require_role([ROLE_SME_ADMIN]);
 
 // Modules are shared by all SMEs, but the number of assignments counts this tenant only.
-// A module can be assigned once its quiz has questions.
+// A module can be assigned once its question bank has enough questions for one attempt.
 $modules = query(
     'SELECT m.module_id, m.title, m.topic, m.description, m.duration, q.question_count,
             (SELECT COUNT(*) FROM assignment a WHERE a.module_id = m.module_id AND a.tenant_id = ?) AS assigned_count
      FROM module m JOIN quiz q ON q.module_id = m.module_id
-     WHERE q.question_count > 0 ORDER BY m.title',
+     WHERE q.question_count > 0
+       AND (SELECT COUNT(*) FROM question x WHERE x.quiz_id = q.quiz_id) >= q.question_count
+     ORDER BY m.title',
     [current_tenant_id()]
 )->fetchAll();
 

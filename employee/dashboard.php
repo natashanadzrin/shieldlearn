@@ -7,7 +7,8 @@ $user = require_role([ROLE_EMPLOYEE]);
 // SECURITY: only rows that belong to the logged-in employee.
 $modules = query(
     'SELECT m.module_id, m.title, m.topic, m.duration, a.due_date,
-            COALESCE(p.video_watched, 0) AS video_watched, COALESCE(p.quiz_passed, 0) AS quiz_passed, p.completed_date
+            p.progress_id IS NOT NULL AS started, COALESCE(p.video_watched, 0) AS video_watched,
+            COALESCE(p.quiz_passed, 0) AS quiz_passed, p.completed_date
      FROM assignment a
      JOIN module m ON m.module_id = a.module_id
      LEFT JOIN progress p ON p.user_id = a.user_id AND p.module_id = a.module_id

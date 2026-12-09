@@ -36,6 +36,15 @@ The five modules start with short placeholder videos. To use your own, log in as
 the Platform Administrator, open Training modules, choose a module, then Edit
 module and Replace video. MP4 or WebM, up to 100 MB.
 
+QUIZZES
+Each topic has a bank of 20 questions. Every attempt draws 10 of them at random
+and shuffles the answer order (True/False questions keep their order). Reloading
+the quiz page keeps the same questions, and each retry gets a new draw. Once an
+employee passes, the quiz closes. Watching the video is optional, but it is
+recorded when the employee watches it to the end. The Platform Administrator
+sets how many questions each attempt draws on the Edit module page. Once a
+question appears in an employee's result, it cannot be edited or deleted.
+
 FOLDERS
 includes/   Shared code: login, sessions, CSRF, audit log, layout
 platform/   Platform Administrator pages

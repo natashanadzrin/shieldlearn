@@ -12,6 +12,7 @@ $values = [
     'topic'       => $module['topic'] ?? '',
     'description' => $module['description'] ?? '',
     'pass_mark'   => $module['pass_mark'] ?? 50,
+    'question_count' => $module['question_count'] ?? 10,
 ];
 
 if (is_post()) {
@@ -20,16 +21,19 @@ if (is_post()) {
         'topic'       => post_string('topic'),
         'description' => post_string('description'),
         'pass_mark'   => $passMarkLocked ? $module['pass_mark'] : post_string('pass_mark'),
+        'question_count' => post_string('question_count'),
     ];
     $file = $_FILES['video'] ?? null;
     $hasFile = is_array($file) && ($file['error'] ?? null) !== UPLOAD_ERR_NO_FILE;
     $passMark = positive_int($values['pass_mark']);
+    $questionCount = positive_int($values['question_count']);
 
     $errors = array_filter([
         'title'       => validate_name($values['title'], 'Title', 150),
         'topic'       => isset(TOPICS[$values['topic']]) ? null : 'Choose a topic.',
         'description' => mb_strlen($values['description']) > 2000 ? 'Use 2000 characters or fewer.' : null,
         'pass_mark'   => $passMark !== null && $passMark <= 100 ? null : 'Enter a whole number from 1 to 100.',
+        'question_count' => $questionCount !== null && $questionCount <= MAX_QUESTIONS_PER_ATTEMPT ? null : 'Enter a whole number from 1 to ' . MAX_QUESTIONS_PER_ATTEMPT . '.',
         // A new module needs a video. When editing, no file means "keep the current video".
         'video'       => $hasFile || !$module ? validate_video($file) : null,
     ]);
@@ -46,7 +50,7 @@ if (is_post()) {
                     'UPDATE module SET title = ?, topic = ?, description = ?, video_path = ?, duration = ? WHERE module_id = ?',
                     [$values['title'], $values['topic'], $description, $videoName, $duration, $moduleId]
                 );
-                query('UPDATE quiz SET pass_mark = ? WHERE quiz_id = ?', [$passMark, $module['quiz_id']]);
+                query('UPDATE quiz SET pass_mark = ?, question_count = ? WHERE quiz_id = ?', [$passMark, $questionCount, $module['quiz_id']]);
             } else {
                 query(
                     'INSERT INTO module (title, topic, description, video_path, duration) VALUES (?, ?, ?, ?, ?)',
@@ -54,8 +58,8 @@ if (is_post()) {
                 );
                 $moduleId = (int) $pdo->lastInsertId();
                 query(
-                    'INSERT INTO quiz (module_id, title, pass_mark, question_count) VALUES (?, ?, ?, 0)',
-                    [$moduleId, mb_substr($values['title'] . ' quiz', 0, 150), $passMark]
+                    'INSERT INTO quiz (module_id, title, pass_mark, question_count) VALUES (?, ?, ?, ?)',
+                    [$moduleId, mb_substr($values['title'] . ' quiz', 0, 150), $passMark, $questionCount]
                 );
             }
             audit($module ? 'module_updated' : 'module_uploaded', $values['title'] . ($module && $hasFile ? ' (new video)' : ''));
@@ -70,7 +74,7 @@ if (is_post()) {
         if ($module && $hasFile && ($oldPath = video_file($module['video_path'])) !== null) {
             unlink($oldPath);
         }
-        flash('success', $module ? 'Module saved.' : 'Module uploaded. Now add its quiz questions.');
+        flash('success', $module ? 'Module saved.' : 'Module uploaded. Now add questions to its quiz bank.');
         redirect('platform/module_view.php?id=' . $moduleId);
     }
 }
@@ -89,6 +93,10 @@ page_start($module ? 'Edit module' : 'Upload module', 'modules', $module['title'
         form_field('video', $module ? 'Replace video' : 'Video', [
             'type' => 'file', 'required' => !$module, 'accept' => 'video/mp4,video/webm', 'data-max-bytes' => MAX_VIDEO_BYTES,
             'hint' => 'MP4 or WebM, up to 100 MB.', 'error' => $errors['video'] ?? null,
+        ]);
+        form_field('question_count', 'Questions per attempt', [
+            'type' => 'number', 'min' => 1, 'max' => MAX_QUESTIONS_PER_ATTEMPT, 'value' => $values['question_count'],
+            'hint' => 'Each attempt draws this many questions at random from the question bank.', 'error' => $errors['question_count'] ?? null,
         ]);
         if ($passMarkLocked) {
             echo '<p class="field-hint">The pass mark is locked because employees have taken this quiz.</p>';

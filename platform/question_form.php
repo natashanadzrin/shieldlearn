@@ -1,16 +1,11 @@
 <?php
-// Module 5, Quizzes: add a question to a module's quiz, or edit one (&id=...).
+// Module 5, Quizzes: add a question to a module's question bank, or edit one (&id=...).
 declare(strict_types=1);
 require __DIR__ . '/../includes/bootstrap.php';
 require_role([ROLE_PLATFORM_ADMIN]);
 
 $module = require_module($_GET['module_id'] ?? null);
 $back = 'platform/module_view.php?id=' . $module['module_id'];
-if (quiz_is_locked($module['quiz_id'])) {
-    flash('error', 'This quiz is locked because employees have taken it.');
-    redirect($back);
-}
-
 $question = null;
 if (isset($_GET['id'])) {
     $questionId = positive_int($_GET['id']);
@@ -19,6 +14,11 @@ if (isset($_GET['id'])) {
         : false;
     if (!$question) {
         show_error_page(404);
+    }
+    // A question in someone's results stays as it was, so their result keeps its meaning.
+    if (question_is_used($question['question_id'])) {
+        flash('error', 'This question is in employees\' results, so it cannot be changed.');
+        redirect($back);
     }
 }
 
@@ -69,7 +69,6 @@ if (is_post()) {
                  VALUES (?, ?, ?, ?, ?, ?, ?)',
                 [...$data, $module['quiz_id']]
             );
-            update_question_count($module['quiz_id']);
         }
         audit($question ? 'question_updated' : 'question_added', "Module: {$module['title']}");
         flash('success', $question ? 'Question saved.' : 'Question added.');
