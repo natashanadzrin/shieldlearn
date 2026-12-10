@@ -6,7 +6,7 @@ $user = require_role([ROLE_EMPLOYEE]);
 
 // SECURITY: only rows that belong to the logged-in employee.
 $modules = query(
-    'SELECT m.module_id, m.title, m.topic, m.duration, a.due_date,
+    'SELECT m.module_id, m.title, m.topic, m.description, m.duration, a.due_date,
             p.progress_id IS NOT NULL AS started, COALESCE(p.video_watched, 0) AS video_watched,
             COALESCE(p.quiz_passed, 0) AS quiz_passed, p.completed_date
      FROM assignment a
@@ -17,9 +17,15 @@ $modules = query(
     [$user['user_id'], current_tenant_id()]
 )->fetchAll();
 
+$unfinished = array_values(array_filter($modules, fn (array $module): bool => !$module['quiz_passed']));
+
+// The first unfinished module (earliest due date) gets the large "Continue learning" card;
+// the rest are listed below it.
+$next = array_shift($unfinished);
+
 $sections = [
-    'Continue learning' => array_filter($modules, fn (array $module): bool => !$module['quiz_passed']),
-    'Completed'         => array_filter($modules, fn (array $module): bool => (bool) $module['quiz_passed']),
+    'Up next'   => $unfinished,
+    'Completed' => array_filter($modules, fn (array $module): bool => (bool) $module['quiz_passed']),
 ];
 
 page_start('My learning', 'learning', 'Welcome, ' . $user['full_name']);
@@ -34,6 +40,30 @@ if (!$modules): ?>
 </section>
 <?php endif;
 
+if ($next !== null):
+    [$status, $percent] = learning_status($next);
+    $action = $percent ? 'Continue' : 'Start'; ?>
+<article class="card hero-card">
+    <div class="hero-body">
+        <p class="hero-eyebrow">Continue learning · <?= e(topic_label($next['topic'])) ?></p>
+        <h2><?= e($next['title']) ?></h2>
+        <?php if ($next['description'] !== null && $next['description'] !== ''): ?><p class="module-text"><?= e($next['description']) ?></p><?php endif; ?>
+        <p class="module-meta">
+            <?= status_badge($status) ?>
+            <?php if ($next['duration'] !== null): ?><span><?= icon('play') ?><?= e(format_duration($next['duration'])) ?></span><?php endif; ?>
+            <?php if ($next['due_date'] !== null): ?><span><?= icon('calendar') ?>Due <?= e(format_date($next['due_date'])) ?></span><?php endif; ?>
+        </p>
+        <div class="module-progress">
+            <progress class="progress" max="100" value="<?= e($percent) ?>" aria-label="Progress: <?= e($next['title']) ?>"></progress>
+            <span><?= e($percent) ?>%</span>
+        </div>
+        <a class="btn btn-primary" href="<?= e(url('employee/module.php?id=' . $next['module_id'])) ?>"
+            aria-label="<?= $action ?> <?= e($next['title']) ?>"><?= icon('play') ?><?= $action ?></a>
+    </div>
+    <?= module_thumb($next['topic'], 'hero-thumb') ?>
+</article>
+<?php endif;
+
 foreach ($sections as $heading => $list):
     if (!$list) {
         continue;
@@ -43,6 +73,7 @@ foreach ($sections as $heading => $list):
     <div class="module-grid">
         <?php foreach ($list as $module): [$status, $percent] = learning_status($module); ?>
             <article class="card module-card">
+                <?= module_thumb($module['topic']) ?>
                 <div class="module-top">
                     <p class="module-topic"><?= e(topic_label($module['topic'])) ?></p>
                     <?= status_badge($status) ?>

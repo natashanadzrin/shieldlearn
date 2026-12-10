@@ -25,10 +25,45 @@ function icon(string $name): string
         'key'      => '<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8M17 6l3 3M14.5 8.5l2.5 2.5"/>',
         'list'     => '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
         'search'   => '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+        'sun'      => '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+        'moon'     => '<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/>',
+        'mail'     => '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/>',
+        'clock'    => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+        'award'    => '<circle cx="12" cy="9" r="6"/><path d="m8.5 14 -1.5 8 5-3 5 3-1.5-8"/>',
+        'circle-check' => '<circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8L16.5 9.5"/>',
+        'mask'     => '<path d="M3 6c3-1.5 6-1.5 9 0 3-1.5 6-1.5 9 0v4c0 5-4 8-9 8s-9-3-9-8z"/><path d="M7.5 10.5h2.5M14 10.5h2.5"/>',
         'print'    => '<path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" rx="1"/>',
     ];
     return '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" '
         . 'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $paths[$name] . '</svg>';
+}
+
+/** The icon shown on a module's thumbnail, by topic. */
+function topic_icon(string $topic): string
+{
+    return icon(match ($topic) {
+        'phishing'           => 'mail',
+        'ransomware'         => 'lock',
+        'password_security'  => 'key',
+        'social_engineering' => 'mask',
+        'email_security'     => 'shield',
+        default              => 'book',
+    });
+}
+
+/** Decorative thumbnail for a module card: topic colour, topic icon and a play overlay on hover. */
+function module_thumb(string $topic, string $extraClass = ''): string
+{
+    return '<div class="module-thumb thumb-' . e($topic) . ($extraClass !== '' ? ' ' . e($extraClass) : '') . '" aria-hidden="true">'
+        . topic_icon($topic) . '<span class="thumb-play">' . icon('play') . '</span></div>';
+}
+
+/** Light/dark switch. Hidden until app.js runs, because it needs JavaScript to work. */
+function theme_toggle(string $extraClass = ''): string
+{
+    return '<button class="icon-button theme-toggle' . ($extraClass !== '' ? ' ' . e($extraClass) : '') . '" type="button" '
+        . 'aria-label="Dark mode" aria-pressed="false" data-tooltip="Dark mode" data-theme-toggle hidden>'
+        . '<span class="icon-moon">' . icon('moon') . '</span><span class="icon-sun">' . icon('sun') . '</span></button>';
 }
 
 function brand(): string
@@ -69,6 +104,7 @@ function html_head(string $title, array $scripts = []): void
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= e($title) ?> · ShieldLearn</title>
     <link rel="icon" href="<?= e(asset('img/favicon.svg')) ?>" type="image/svg+xml">
+    <script src="<?= e(asset('js/theme.js')) ?>"></script>
     <link rel="stylesheet" href="<?= e(asset('css/app.css')) ?>">
     <?php foreach (['js/app.js', ...$scripts] as $script): ?>
     <script src="<?= e(asset($script)) ?>" defer></script>
@@ -83,7 +119,7 @@ function page_start(string $title, string $active, string $subtitle = '', array 
     $user = current_user();
     html_head($title, $scripts);
     ?>
-<body class="app">
+<body class="app<?= in_array($active, ['dashboard', 'learning', 'progress'], true) ? ' has-hero' : '' ?>">
 <a class="skip-link" href="#main">Skip to content</a>
 <aside class="sidebar" id="sidebar">
     <a class="sidebar-brand" href="<?= e(url(home_page($user['role']))) ?>"><?= brand() ?></a>
@@ -107,7 +143,7 @@ function page_start(string $title, string $active, string $subtitle = '', array 
 <div class="sidebar-overlay" data-menu-close></div>
 <div class="content">
     <header class="topbar">
-        <button class="menu-button" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Menu" data-menu-toggle><?= icon('menu') ?></button>
+        <button class="menu-button" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Menu" data-tooltip="Menu" data-menu-toggle><?= icon('menu') ?></button>
         <div class="topbar-title">
             <h1><?= e($title) ?></h1>
             <?php if ($subtitle !== ''): ?><p><?= e($subtitle) ?></p><?php endif; ?>
@@ -115,6 +151,7 @@ function page_start(string $title, string $active, string $subtitle = '', array 
         <?php if ($user['tenant_name'] !== null): ?>
             <span class="topbar-tenant"><?= icon('building') ?><?= e($user['tenant_name']) ?></span>
         <?php endif; ?>
+        <?= theme_toggle() ?>
     </header>
     <main class="main" id="main">
     <?php
@@ -139,20 +176,81 @@ function page_end(): void
     <?php
 }
 
-/** Pages without the sidebar: login and error pages. */
-function guest_start(string $title): void
+/**
+ * Pages without the sidebar: login and error pages. $split adds the branded panel
+ * beside the card (used by the login page).
+ */
+function guest_start(string $title, bool $split = false): void
 {
     html_head($title);
-    ?>
+    if (!$split): ?>
 <body class="guest">
+<?= theme_toggle('guest-theme') ?>
 <main class="guest-card">
     <div class="guest-brand"><?= brand() ?></div>
-    <?php
+    <?php else: ?>
+<body class="guest guest-split">
+<?= theme_toggle('guest-theme') ?>
+<main class="auth">
+    <section class="auth-brand" aria-label="About ShieldLearn">
+        <?= brand() ?>
+        <?= shield_art() ?>
+        <div class="auth-tagline">
+            <h2>Cybersecurity awareness, one short lesson at a time.</h2>
+            <p>Help your team spot phishing, ransomware and scams before they cause harm.</p>
+            <ul class="auth-points">
+                <li><?= icon('check') ?>Short videos on real threats</li>
+                <li><?= icon('check') ?>Quick quizzes, marked instantly</li>
+                <li><?= icon('check') ?>Progress your managers can see</li>
+            </ul>
+        </div>
+    </section>
+    <div class="auth-main">
+        <div class="guest-card">
+            <div class="guest-brand"><?= brand() ?></div>
+    <?php endif;
 }
 
-function guest_end(): void
+function guest_end(bool $split = false): void
 {
-    echo "</main>\n</body>\n</html>\n";
+    echo $split ? "        </div>\n    </div>\n" : '', "</main>\n</body>\n</html>\n";
+}
+
+/** Decorative shield drawing for the login panel. Colours are fixed: it always sits on the indigo panel. */
+function shield_art(): string
+{
+    return <<<'SVG'
+<svg class="auth-art" viewBox="0 0 320 280" fill="none" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="shield-fill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d9d6ff"/>
+    </linearGradient>
+  </defs>
+  <circle cx="160" cy="140" r="118" fill="#ffffff" fill-opacity="0.07"/>
+  <circle cx="160" cy="140" r="86" fill="#ffffff" fill-opacity="0.07"/>
+  <path d="M160 46 236 74v62c0 56-34 94-76 114-42-20-76-58-76-114V74z" fill="url(#shield-fill)"/>
+  <path d="M160 46 236 74v62c0 56-34 94-76 114" stroke="#ffffff" stroke-opacity="0.5" stroke-width="2"/>
+  <path d="m126 146 24 24 46-50" stroke="#3a31b8" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <g transform="translate(58 92)"><g class="float">
+    <circle r="26" fill="#ffffff"/>
+    <rect x="-12" y="-8" width="24" height="17" rx="3" stroke="#3a31b8" stroke-width="2.5"/>
+    <path d="m-11-6 11 8 11-8" stroke="#3a31b8" stroke-width="2.5" stroke-linecap="round"/>
+  </g></g>
+  <g transform="translate(266 116)"><g class="float float-2">
+    <circle r="22" fill="#ffffff"/>
+    <rect x="-9" y="-2" width="18" height="13" rx="2.5" stroke="#3a31b8" stroke-width="2.5"/>
+    <path d="M-5-2v-4a5 5 0 0 1 10 0v4" stroke="#3a31b8" stroke-width="2.5"/>
+  </g></g>
+  <g transform="translate(246 226)"><g class="float float-3">
+    <circle r="18" fill="#b9f3d3"/>
+    <path d="m-7 0 5 5 9-10" stroke="#146c43" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  </g></g>
+  <circle cx="84" cy="214" r="6" fill="#ffffff" fill-opacity="0.5"/>
+  <circle cx="226" cy="44" r="4" fill="#ffffff" fill-opacity="0.6"/>
+  <circle cx="40" cy="170" r="3" fill="#ffffff" fill-opacity="0.5"/>
+</svg>
+SVG;
 }
 
 function flash_messages(): void
@@ -161,7 +259,7 @@ function flash_messages(): void
     foreach (take_flashes() as $flash) {
         echo '<div class="toast toast-', e($flash['type']), '" data-toast>',
             '<p>', e($flash['message']), '</p>',
-            '<button type="button" aria-label="Dismiss message" data-toast-close>', icon('close'), '</button></div>';
+            '<button type="button" aria-label="Dismiss message" data-tooltip="Dismiss" data-toast-close>', icon('close'), '</button></div>';
     }
     echo '</div>';
 }

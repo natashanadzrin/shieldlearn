@@ -15,22 +15,30 @@ page_start('Dashboard', 'dashboard', 'How your team is doing');
 ?>
 <div class="stats">
     <?php
-    stat_card('Employees', (string) $summary['employees'], 'Active accounts');
+    // Completion colour: amber under 50%, green from 80%.
+    $completionTone = $summary['completion'] === null ? '' : ($summary['completion'] < 50 ? 'low' : ($summary['completion'] >= 80 ? 'good' : ''));
+    $scoreTone      = $summary['average_score'] === null ? '' : ($summary['average_score'] < 50 ? 'low' : ($summary['average_score'] >= 80 ? 'good' : ''));
+    stat_card('Employees', (string) $summary['employees'], 'Active accounts', '', 'users');
     stat_card(
         'Completion rate',
         $summary['completion'] === null ? '–' : $summary['completion'] . '%',
-        $summary['assigned'] ? "{$summary['completed']} of {$summary['assigned']} assigned modules completed" : 'No training assigned yet'
+        $summary['assigned'] ? "{$summary['completed']} of {$summary['assigned']} assigned modules completed" : 'No training assigned yet',
+        $completionTone,
+        'circle-check'
     );
     stat_card(
         'Average quiz score',
         $summary['average_score'] === null ? '–' : $summary['average_score'] . '%',
-        $summary['attempts'] ? ($summary['attempts'] === 1 ? 'From 1 quiz attempt' : "From {$summary['attempts']} quiz attempts") : 'No quizzes taken yet'
+        $summary['attempts'] ? ($summary['attempts'] === 1 ? 'From 1 quiz attempt' : "From {$summary['attempts']} quiz attempts") : 'No quizzes taken yet',
+        $scoreTone,
+        'award'
     );
     stat_card(
         'Overdue',
         (string) $summary['overdue'],
         $summary['overdue'] === 1 ? 'Module past its due date' : 'Modules past their due date',
-        $summary['overdue'] > 0 ? 'warning' : ''
+        $summary['overdue'] > 0 ? 'warning' : 'good',
+        'clock'
     );
     ?>
 </div>
@@ -49,6 +57,7 @@ page_start('Dashboard', 'dashboard', 'How your team is doing');
                 <?= icon('chart') ?>
                 <h3>No quiz results yet</h3>
                 <p>Scores appear here once your employees take their first quiz.</p>
+                <a class="btn btn-primary" href="<?= e(url('admin/training.php')) ?>"><?= icon('play') ?>Assign training</a>
             </div>
         <?php else: ?>
             <div class="card-body"><?php score_chart($topics); ?></div>

@@ -176,20 +176,24 @@ Aim for a clean, modern SaaS dashboard look, calm and professional, not a templa
 
 - **Layout:** fixed left sidebar (logo, role-based menu, user name and logout at the bottom), top bar with page title, content area with cards. On mobile the sidebar collapses into a menu button. Fully responsive.
 - **Style system:** one `assets/css/app.css` built on CSS custom properties (colours, spacing, radius, shadows) so the look is consistent.
-  - Neutral off-white background (`#F7F8FA`), white cards, soft shadow, 12px radius
-  - One accent colour, a deep indigo or teal, used for buttons, links and the active menu item
+  - Neutral off-white background (`#F6F7FB`), white cards, soft layered shadows, 14px radius on cards (10px on buttons and fields)
+  - One accent colour, deep indigo (`#3A31B8`), with a scale of lighter and darker shades (`--accent-50` to `--accent-900`), used for buttons, links, focus rings and the active menu item
   - Semantic colours for success, warning and danger
-  - Font: Inter (self-hosted) or a system font stack. Clear type scale, generous whitespace.
-- **Components:** primary/secondary/danger buttons, form fields with labels and inline errors, tables with hover rows and status badges (Active/Suspended, Passed/Failed), stat cards, progress bars, modal confirm for destructive actions, toast/flash messages, and friendly empty states ("No modules assigned yet").
+  - Font: Inter (self-hosted) or a system font stack. Clear type scale, tighter letter-spacing on large headings, muted secondary text, generous whitespace.
+  - Every colour is a token. Hard-coded colours only for decoration that always sits on a fixed background (the login panel, module thumbnails).
+- **Light/dark mode:** a toggle in the top bar (and top right on login/error pages) switches `data-theme` on `<html>`. The choice is saved in localStorage inside try/catch; with nothing saved, the system setting is used. `assets/js/theme.js` loads in `<head>` without defer so the page never flashes the wrong theme. Dark mode has its own token values, checked for AA contrast.
+- **Icons:** the project's own inline SVG line icons in the Lucide style, defined in `icon()` in `includes/layout.php`. No icon font or external files.
+- **Components:** primary/secondary/danger buttons (lift on hover, pressed state, spinner while the form is sending), icon-only buttons with CSS tooltips (`data-tooltip`), form fields with labels and inline errors, tables with hover rows and status badges with a coloured dot (Active/Suspended, Passed/Failed), stat cards with an icon and a status colour, progress bars, modal confirm for destructive actions, toast/flash messages that slide in (success toasts close by themselves and pause on hover/focus), and friendly empty states with an SVG illustration and one action button where there is something to do.
 - **Pages to make look great:**
-  - **Login:** centred card, ShieldLearn logo/name, short tagline about cybersecurity awareness.
-  - **Employee dashboard:** "Continue learning" cards per assigned module with a progress bar, due date and status.
+  - **Login:** split layout that fits the window with no scrolling on desktop (`100dvh`, sizes scale with `clamp()`, under 750px height the drawing shrinks and the checklist hides). Left: brand panel with a soft blurred "aurora" gradient in our indigo/lavender (pure CSS, slow drift), ShieldLearn name, an SVG shield drawing, tagline and a short feature checklist. Right: the form card. Under 768px wide the panels stack and the page scrolls normally.
+  - **Employee dashboard:** a large "Continue learning" card for the next module (earliest due date), then the module grid. Each card has a topic thumbnail (colour and icon per topic, play icon on hover), progress bar, due date and status.
   - **Video page:** large player, module description, "Take quiz" button that is always available (watching is optional, but the video is recorded as watched when played through to the end).
-  - **Quiz page:** one clean question card at a time or a tidy list, a clear result screen with score and pass/fail.
-  - **SME Admin dashboard:** stat cards (employees, completion rate, average score), table of employee progress, bar chart of average score per topic.
+  - **Quiz page:** a tidy list of question cards; each answer is a large clickable card that clearly shows the selected choice. Result screen: animated score ring with pass/fail; a small celebration for "Passed", a calm style for "Failed".
+  - **SME Admin dashboard:** stat cards with icons (employees, completion rate, average score, overdue), coloured by status (amber under 50%, green from 80%), bar chart of average score per topic, table of employee progress with mini progress bars.
   - **Platform Admin dashboard:** tenants, total users, modules, overall completion.
-- **Charts:** simple CSS bars or a self-hosted Chart.js file (no CDN).
-- **Accessibility:** WCAG AA contrast, visible focus states, labels on every input, works with the keyboard.
+- **Charts:** inline SVG bars whose length is an SVG `width` attribute (CSP-safe, no style attributes, no chart library). The same figures are always shown as text too.
+- **Motion:** short and ease-out (150–400 ms): content and cards fade/slide in with a slight stagger, progress bars fill from 0, dashboard numbers count up (ending on the exact server value). The only long animations are the slow aurora drift on the login panel (26 s) and the button spinner while a form is sending. All motion switches off under `prefers-reduced-motion: reduce`.
+- **Accessibility:** WCAG AA contrast in light and dark mode, visible focus states, labels on every input, works with the keyboard, colour never the only signal (badges and stat cards also say it in words).
 - No inline styles and no inline JavaScript (the CSP blocks them). Keep JS in `assets/js/`.
 
 ## 8. How to work with me

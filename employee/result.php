@@ -31,7 +31,17 @@ page_start('Quiz result', 'learning', $attempt['title']);
 <div class="stack quiz">
     <section class="card result <?= $passed ? 'is-passed' : 'is-failed' ?>">
         <?= status_badge($attempt['status']) ?>
-        <p class="result-score"><?= e($attempt['score']) ?>%</p>
+        <?php // The ring's filled length is an SVG attribute (pathLength="100"), so no style attribute is needed. ?>
+        <div class="score-ring" role="img" aria-label="Score <?= e($attempt['score']) ?>%">
+            <svg viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+                <circle class="ring-track" cx="60" cy="60" r="52" pathLength="100"/>
+                <?php if ($attempt['score'] > 0): ?>
+                    <circle class="ring-value" cx="60" cy="60" r="52" pathLength="100" stroke-dasharray="100" stroke-dashoffset="<?= e(100 - $attempt['score']) ?>"/>
+                <?php endif; ?>
+            </svg>
+            <p class="result-score"><?= e($attempt['score']) ?>%</p>
+            <?php if ($passed): ?><span class="burst" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><?php endif; ?>
+        </div>
         <h2><?= $passed ? 'Well done, you passed' : 'Not quite there yet' ?></h2>
         <p class="muted"><?= e($correct) ?> of <?= count($answers) ?> correct. The pass mark is <?= e($attempt['pass_mark']) ?>%.</p>
         <div class="result-actions">

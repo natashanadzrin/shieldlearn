@@ -32,7 +32,7 @@ $notice = match ($_GET['m'] ?? '') {
     default   => null,
 };
 
-guest_start('Log in');
+guest_start('Log in', true);
 ?>
 <h1>Log in</h1>
 <p class="muted">Short lessons that help your team spot cyber threats.</p>
@@ -53,4 +53,4 @@ guest_start('Log in');
 </form>
 <p class="guest-note">After 5 failed attempts, an account is locked for 15 minutes.</p>
 <?php
-guest_end();
+guest_end(true);

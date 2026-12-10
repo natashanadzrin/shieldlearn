@@ -16,17 +16,21 @@ page_start('Dashboard', 'dashboard', 'Usage across ShieldLearn');
 <div class="stats">
     <?php
     $suspended = $summary['tenants'] - $summary['active_tenants'];
-    stat_card('SMEs', (string) $summary['tenants'], $summary['active_tenants'] . ' active' . ($suspended ? ", $suspended suspended" : ''));
+    stat_card('SMEs', (string) $summary['tenants'], $summary['active_tenants'] . ' active' . ($suspended ? ", $suspended suspended" : ''), '', 'building');
     stat_card(
         'Users',
         (string) ($summary['employees'] + $summary['sme_admins']),
-        "{$summary['employees']} employees, {$summary['sme_admins']} SME admins"
+        "{$summary['employees']} employees, {$summary['sme_admins']} SME admins",
+        '',
+        'users'
     );
-    stat_card('Training modules', (string) $summary['modules'], $summary['ready_modules'] . ' ready to assign');
+    stat_card('Training modules', (string) $summary['modules'], $summary['ready_modules'] . ' ready to assign', '', 'book');
     stat_card(
         'Overall completion',
         $summary['completion'] === null ? '–' : $summary['completion'] . '%',
-        $summary['assigned'] ? "{$summary['completed']} of {$summary['assigned']} assigned modules completed" : 'No training assigned yet'
+        $summary['assigned'] ? "{$summary['completed']} of {$summary['assigned']} assigned modules completed" : 'No training assigned yet',
+        $summary['completion'] === null ? '' : ($summary['completion'] < 50 ? 'low' : ($summary['completion'] >= 80 ? 'good' : '')),
+        'circle-check'
     );
     ?>
 </div>

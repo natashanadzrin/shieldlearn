@@ -21,15 +21,16 @@ if (!$modules): ?>
         <?= icon('chart') ?>
         <h2>No modules assigned yet</h2>
         <p>Your progress appears here once your administrator assigns you training.</p>
+        <a class="btn btn-primary" href="<?= e(url('employee/dashboard.php')) ?>"><?= icon('book') ?>Go to My learning</a>
     </div>
 </section>
 <?php else: ?>
 <div class="stats">
     <?php
     $percent = percent($completed, count($modules));
-    stat_card('Modules completed', "$completed of " . count($modules), $percent . '% of your training');
-    stat_card('Average quiz score', $average === null ? '–' : "$average%", $attempts ? (count($attempts) === 1 ? 'From 1 quiz attempt' : 'From ' . count($attempts) . ' quiz attempts') : 'No quizzes taken yet');
-    stat_card('Overdue', (string) $overdue, $overdue === 1 ? 'Module past its due date' : 'Modules past their due date', $overdue > 0 ? 'warning' : '');
+    stat_card('Modules completed', "$completed of " . count($modules), $percent . '% of your training', $percent === 100 ? 'good' : '', 'circle-check');
+    stat_card('Average quiz score', $average === null ? '–' : "$average%", $attempts ? (count($attempts) === 1 ? 'From 1 quiz attempt' : 'From ' . count($attempts) . ' quiz attempts') : 'No quizzes taken yet', '', 'award');
+    stat_card('Overdue', (string) $overdue, $overdue === 1 ? 'Module past its due date' : 'Modules past their due date', $overdue > 0 ? 'warning' : '', 'clock');
     ?>
 </div>
 
@@ -46,6 +47,7 @@ if (!$modules): ?>
                 <?= icon('check') ?>
                 <h3>No quizzes taken yet</h3>
                 <p>Open a module from My learning and take its quiz. Your results will be listed here.</p>
+                <a class="btn btn-primary" href="<?= e(url('employee/dashboard.php')) ?>"><?= icon('book') ?>Go to My learning</a>
             </div>
         <?php else: attempts_table($attempts, true); endif; ?>
     </section>

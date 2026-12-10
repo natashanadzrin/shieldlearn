@@ -30,6 +30,7 @@ page_start('Assign training', 'training', 'Choose a module for your team');
     <div class="module-grid">
         <?php foreach ($modules as $module): ?>
             <article class="card module-card">
+                <?= module_thumb($module['topic']) ?>
                 <p class="module-topic"><?= e(topic_label($module['topic'])) ?></p>
                 <h2><?= e($module['title']) ?></h2>
                 <p class="module-text"><?= e($module['description']) ?></p>

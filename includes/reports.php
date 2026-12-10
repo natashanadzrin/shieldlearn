@@ -284,10 +284,22 @@ function module_usage(): array
 // ---- Shared pieces of the report pages ----
 
 /** A headline number. $tone 'warning' colours the value (the note always says what it means). */
-function stat_card(string $label, string $value, string $note = '', string $tone = ''): void
+/**
+ * One figure on a dashboard. $tone colours the card by what the figure means:
+ * 'warning' (needs attention, the number itself turns amber), 'low' (amber icon) or
+ * 'good' (green icon). The colour is never the only signal: the label and note say it too.
+ */
+function stat_card(string $label, string $value, string $note = '', string $tone = '', string $icon = ''): void
 {
+    $class = match ($tone) {
+        'warning' => ' is-warning',
+        'low'     => ' tone-warning',
+        'good'    => ' tone-success',
+        default   => '',
+    };
     ?>
-    <div class="card stat<?= $tone === 'warning' ? ' is-warning' : '' ?>">
+    <div class="card stat<?= $class ?>">
+        <?php if ($icon !== ''): ?><span class="stat-icon"><?= icon($icon) ?></span><?php endif; ?>
         <p class="stat-label"><?= e($label) ?></p>
         <p class="stat-value"><?= e($value) ?></p>
         <?php if ($note !== ''): ?><p class="stat-note"><?= e($note) ?></p><?php endif; ?>
